@@ -58,7 +58,7 @@ dialog{border:none;padding:24px;border-radius:14px;width:min(480px,94vw);color:i
 </section>
 <section id="schedule"><div class="row spread wrap"><h2><b class="num">03</b>Scheduling</h2><div class="row wrap links"><a target="_blank" rel="noopener" href="https://terraphase.float.com/?view=98833">Float schedule ↗</a><button id="copyProject">Copy project name</button><a target="_blank" rel="noopener" id="formLink">SCE Substation Checker Request ↗</a></div></div>
 <div class="grid mt"><label>Requester's full name<input id="reqName"></label><label>Requester email<input id="reqMail" type="email"></label><label>Requester's contact · digits only<input id="phone" inputmode="numeric"></label><label>Wireless carrier<input id="carrier" placeholder="Carrier"></label>
-<label>Substation name<input id="station"></label><label>Start date<input id="date" type="date"></label><label>Start hour<input id="start" inputmode="numeric" maxlength="2" placeholder="07"></label><label>End hour<input id="end" inputmode="numeric" maxlength="2" placeholder="15"></label><label>Hours per day<input id="dur" type="number" min="0" max="24" step="any"></label><label>Grounds needed?<select id="grounds"><option>No</option><option>Yes</option></select></label>
+<label>Substation name<input id="station"></label><label>Start date<input id="date" type="date"><small>Used for both SCE dates.</small></label><label>Start hour<input id="start" inputmode="numeric" maxlength="2" placeholder="07"></label><label>End minutes<select id="minuteEnd"><option>00</option><option>30</option></select></label><label>Hours per day<input id="dur" type="number" min="0" max="24" step="any"></label><label>Grounds needed?<select id="grounds"><option>No</option><option>Yes</option></select></label>
 <label class="span2">Additional emails<textarea id="emails" rows="2" readonly></textarea></label></div>
 <div class="band"><div class="row spread wrap"><div><h3>SCE checker request</h3><small>Once per browser, drag the bookmark to the bookmarks bar. After opening the form, click the saved bookmark and review each page.</small></div><a class="bookmark" id="bookmark" draggable="true"></a></div>
 <div class="row wrap mt"><button class="primary" id="launch">Autofill SCE Resource Request ↗</button><button id="copyData">Copy request data</button><small id="clipInfo" role="status"></small></div>
@@ -834,7 +834,7 @@ async function installChecker(){
  const clean=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),show=x=>x&&x.getClientRects().length&&!x.disabled&&!x.readOnly;
  const all=(q,s)=>[...q.querySelectorAll(s)].filter(show);
  const rules=[
- [/requestersfullname/,d.requester],[/requestersfullemail/,d.email],[/requesterscontact/,d.phone],[/substationname/,d.sub],[/describejobdescription/,'WCI Sampling'],[/^startdate|^enddate/,d.date],[/doesyoursuperiorworkorder/,d.td],[/^superiorworkorder/,d.sap],[/selectaction/,'Requesting Substation Electrician Checker'],[/^department/,'Contractor'],[/wirelesscarrier/,d.carrier],[/^starthour/,d.start],[/^endhour/,d.end],[/^startminutes/,'00'],[/^hoursperday/,d.hours],[/sceorganization/,'WCI-Environmental'],[/whoisperforming/,'Vendor/Contractor Personnel'],[/^additionalcomments|positionlinenameto/,'N/A'],[/equipmenttobeused/,'Hand Auger and Rotohammer','other'],[/^additionalemails/,d.emails,'other'],];
+ [/requestersfullname/,d.requester],[/requestersfullemail/,d.email],[/requesterscontact/,d.phone],[/substationname/,d.sub],[/describejobdescription/,'WCI Sampling'],[/doesyoursuperiorworkorder/,d.td],[/^superiorworkorder/,d.sap],[/selectaction/,'Requesting Substation Electrician Checker'],[/^department/,'Contractor'],[/wirelesscarrier/,d.carrier],[/^starthour/,d.start],[/^endminutes?/,d.minute_end],[/^startminutes/,'00'],[/^hoursperday/,d.hours],[/sceorganization/,'WCI-Environmental'],[/whoisperforming/,'Vendor/Contractor Personnel'],[/^additionalcomments|positionlinenameto/,'N/A'],[/equipmenttobeused/,'Hand Auger and Rotohammer','other'],[/^additionalemails/,d.emails,'other'],];
  const planned=new Set(),touched=new Set(),attempted=new WeakMap(),filled=new Set(),owner=new WeakMap();
  let acting=false;
  function pick(x){acting=true;try{x.click()}finally{acting=false}}
@@ -1009,6 +1009,111 @@ async function installChecker(){
  if(!el)return false;
  write(el,String(v));return el.value===String(v)||el.type==='date'&&!!el.value
  }
+ const dateAttempts=new WeakSet(),dateTouched=new Set();
+ const datePause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ function findDates(){
+ const found=new Map();
+ for(const el of document.querySelectorAll('input:not([type=hidden])')){
+ if(!visible(el)||el.disabled)continue;
+ const q=el.closest('[data-automation-id="questionItem"],fieldset');
+ const heading=q?.querySelector('[role=heading],h2,h3,[id^=QuestionId_]');
+ const refs=(el.getAttribute('aria-labelledby')||'').split(/\s+/).map(k=>document.getElementById(k)?.textContent);
+ const names=[heading?.textContent,...refs,el.getAttribute('aria-label'),el.labels?.[0]?.textContent];
+ let key=names.map(s=>clean(s).replace(/^\d+/,'')).map(s=>s.match(/^(startdate|enddate)/)?.[1]).find(Boolean);
+ if(!key)continue;
+ if(!['date','text','tel',''].includes(el.type))continue;
+ if(!found.has(key))found.set(key,{el,q:q||el.parentElement})
+ }
+ return found
+ }
+ const dateEdit=e=>{if(!e.isTrusted||acting)return;for(let [key,x] of findDates())if(x.el===e.target)dateTouched.add(key)};
+ document.addEventListener('input',dateEdit,true);document.addEventListener('change',dateEdit,true);
+ const parts=String(d.date||d.date_start||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+ const mm=Number(parts?.[1]),dd=Number(parts?.[2]),yyyy=Number(parts?.[3]),calendarDate=new Date(yyyy,mm-1,dd,12);
+ const realDate=!!parts&&calendarDate.getFullYear()===yyyy&&calendarDate.getMonth()===mm-1&&calendarDate.getDate()===dd;
+ const pad=n=>String(n).padStart(2,'0'),iso=yyyy+'-'+pad(mm)+'-'+pad(dd);
+ const regional=el=>/d+\s*[.\/-]\s*m+/i.test(el.placeholder);
+ function correct(el){
+ if(!el||!realDate||el.getAttribute('aria-invalid')==='true'||el.validity?.valid===false)return false;
+ let s=el.value.trim();
+ if(s===iso)return true;
+ let m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+ return !!m&&+m[3]===yyyy&&+m[1]===(regional(el)?dd:mm)&&+m[2]===(regional(el)?mm:dd)
+ }
+ async function calendar(key){
+ const current=findDates().get(key);if(!current||stopped||dateTouched.has(key))return;
+ const {el,q}=current;
+ const button=[...q.querySelectorAll('button,[role=button]')].find(b=>visible(b)&&!b.disabled&&b.type!=='submit'&&/date picker|calendar|choose date|pick a date/i.test([b.title,b.getAttribute('aria-label'),b.textContent].join(' ')));
+ if(!button&&!el.readOnly)return;
+ const shells='[role=dialog],[role=grid],.ms-DatePicker-callout,[data-automation-id*="calendar" i]';
+ const prior=new Set([...document.querySelectorAll(shells)].filter(visible));
+ if(el.getAttribute('aria-expanded')==='true'||button?.getAttribute('aria-expanded')==='true')return;
+ pick(button||el);
+ const months=['january','february','march','april','may','june','july','august','september','october','november','december'];
+ const monthIndex=s=>months.findIndex(x=>x===s||x.slice(0,3)===s);
+ function dayOf(x){
+ for(const label of [x.getAttribute('aria-label'),x.title,x.getAttribute('data-date'),x.getAttribute('datetime')]){
+ if(!label)continue;
+ let s=label.toLowerCase().replace(/,/g,'');
+ let a=s.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})/);
+ if(a)return [+a[1],+a[2],+a[3]];
+ a=s.match(/\b([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4})\b/);
+ if(a&&monthIndex(a[1])>=0)return [+a[3],monthIndex(a[1])+1,+a[2]];
+ a=s.match(/\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b/);
+ if(a&&monthIndex(a[2])>=0)return [+a[3],monthIndex(a[2])+1,+a[1]]
+ }
+ }
+ let last=-1;
+ for(let n=0;n<26&&!stopped&&!dateTouched.has(key);n++){
+ await datePause(100);
+ if(stopped||dateTouched.has(key)||!el.isConnected)return;
+ let root=[...document.querySelectorAll(shells)].find(x=>visible(x)&&!prior.has(x)&&x.querySelector('[role=gridcell],td,button[aria-label]'));
+ if(!root)continue;
+ let days=[...root.querySelectorAll('[role=gridcell],button,[role=button],td,[data-date]')].filter(visible).map(x=>[x,dayOf(x)]).filter(x=>x[1]);
+ const exact=days.find(([x,[y,m,t]])=>y===yyyy&&m===mm&&t===dd&&!x.closest('[aria-disabled=true],:disabled'));
+ if(exact){const target=exact[0].querySelector('button,[role=button]')||exact[0];if(!target.disabled&&target.type!=='submit')pick(target);await datePause(330);return}
+ if(days.length<14)continue;
+ const [, [y,m]]=days[Math.floor(days.length/2)],month=y*12+m;
+ if(month===last)continue;
+ last=month;
+ const direction=yyyy*12+mm-month;
+ if(!direction||Math.abs(direction)>12)break;
+ const nav=[...root.querySelectorAll('button,[role=button]')].find(x=>visible(x)&&x.type!=='submit'&&!x.disabled&&(direction>0?/next month/i:/previous month/i).test([x.title,x.getAttribute('aria-label')].join(' ')));
+ if(!nav)break;pick(nav);await datePause(110)
+ }
+ if(!stopped&&!dateTouched.has(key)&&button?.getAttribute('aria-expanded')==='true')pick(button)
+ }
+ async function setDates(){
+ const messages=[];
+ for(const key of ['startdate','enddate']){
+ const item=findDates().get(key);if(!item||stopped)continue;
+ let el=item.el;const label=key==='startdate'?'Start Date':'End Date';
+ if(!realDate){messages.push(label+' — choose a date in WCI Intake and recopy');continue}
+ if(!dateTouched.has(key)&&!el.value&&!dateAttempts.has(el)){
+ dateAttempts.add(el);
+ if(!el.readOnly){
+ const sep=el.placeholder.match(/[.\/-]/)?.[0]||'/';
+ let value=el.type==='date'?iso:(regional(el)?[dd,mm,yyyy]:[mm,dd,yyyy]).join(sep);
+ el.focus({preventScroll:true});
+ if(!el.value&&!dateTouched.has(key)){
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);
+ el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+ el.dispatchEvent(new Event('change',{bubbles:true}));
+ await datePause(80);
+ if(document.activeElement===el&&!dateTouched.has(key))el.blur();
+ await datePause(280)
+ }
+ }
+ el=findDates().get(key)?.el;
+ if(el&&!correct(el)&&!dateTouched.has(key)&&(!el.value||el.getAttribute('aria-invalid')==='true'))await calendar(key);
+ }
+ }
+ for(const [key,{el}] of findDates()){
+ const label=key==='startdate'?'Start Date':'End Date';
+ if(realDate)messages.push(label+(correct(el)?' ✓ '+el.value:el.value&&el.getAttribute('aria-invalid')!=='true'?' — review '+el.value:' — enter '+parts[0]+' manually'))
+ }
+ return messages.join(' · ')
+ }
  async function run(){
  if(stopped||busy)return;busy=true;
  let done=[],manual=[];
@@ -1021,10 +1126,10 @@ async function installChecker(){
  for(let h of headings){
  if(stopped)return;
  const heading=h.querySelector('[role=heading],h2,h3')||h;const label=(heading.innerText||heading.textContent).replace(/^\s*\d+\s*[.)]?\s*/,'').replace(/Required to answer|\*/gi,'').trim(),key=clean(label);
- if(key.startsWith("additionalquestions"))continue;
+ if(/^(additionalquestions|startdate|enddate)/.test(key))continue;
  const q=h.closest('[data-automation-id="questionItem"]')||h.parentElement?.parentElement;
  if(!q||!key||q.querySelectorAll('[id^=QuestionId_]').length>1)continue;
- const dropdown=/^(department|starthour|startminutes)/.test(key)&&(triggerFor(q)||!q.querySelector('input[type=radio],[role=radio]'));
+ const dropdown=/^(department|starthour|startminutes?|endminutes?)/.test(key)&&(triggerFor(q)||!q.querySelector('input[type=radio],[role=radio]'));
  if(dropdown){
  const rule=rules.find(([r])=>r.test(key)),v=rule?.[1];
  let ok=false;
@@ -1040,15 +1145,15 @@ async function installChecker(){
  if(!planned.has(id)&&!filled.has(id)&&fields.some(f=>selected(f)||f.matches('textarea,input:not([type=radio]):not([type=checkbox])')&&f.value)){touched.add(id);manual.push(label);continue}
  planned.add(id);try{if(await fill(q,rule[1],rule[2],id)){done.push(label);filled.add(id)}else manual.push(label)}catch{manual.push(label)}
  }
- const result=await fillGrid();
- const msg=(result?result+" • ":"")+'SCE · '+(d.sub||'Request')+' — '+done.length+' filled: '+(done.join(', ')||'none')+'. Review or enter: '+(manual.join(', ')||'check all answers')+'.';
+ const dates=await setDates();const result=[dates,await fillGrid()].filter(Boolean).join(' • ');
+ const msg=(result?result+" • ":"")+'SCE v3 · '+(d.sub||'Request')+' — '+done.length+(dates?' other fields filled: ':' filled: ')+(done.join(', ')||'none')+'. Review or enter: '+(manual.join(', ')||'check all answers')+'.';
  if(text.textContent!==msg)text.textContent=msg
  }finally{busy=false}
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>busy?schedule():run(),300)}
  const observer=new MutationObserver(ms=>{if(ms.some(m=>!panel.contains(m.target)))schedule()});
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-checked','aria-selected','aria-pressed']});
- stop.onclick=()=>{stopped=true;observer.disconnect();clearTimeout(timer);document.removeEventListener('input',edit,true);document.removeEventListener('change',edit,true);panel.remove()};
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-invalid','aria-checked','aria-selected','aria-pressed']});
+ stop.onclick=()=>{stopped=true;document.removeEventListener('input',dateEdit,true);document.removeEventListener('change',dateEdit,true);observer.disconnect();clearTimeout(timer);document.removeEventListener('input',edit,true);document.removeEventListener('change',edit,true);panel.remove()};
  run()
 }
 
@@ -1069,11 +1174,11 @@ function requestDefaults(){
  $('reqName').value=name;$('reqMail').value=staffMail(name);$('phone').value=ryan?'2066181942':'';$('carrier').value=ryan?'ATT':'';
 }
 const routeHint=$('routeInfo').textContent;
-let durationManual=false,routeVersion=0;
+let routeVersion=0;
 function resetIntake(){
- $('requester').value='Ryan Thompson';requestDefaults();durationManual=false;routeVersion++;
+ $('requester').value='Ryan Thompson';requestDefaults();routeVersion++;
  $('routeInfo').textContent=routeHint;$('wbsMsg').hidden=$('fallback').hidden=true;$('fallback').value=$('clipInfo').textContent='';
- $('sce').value=$('scePhone').value='';$('date').value='';$('start').setCustomValidity('');$('end').setCustomValidity('');
+ $('sce').value=$('scePhone').value='';$('date').value='';$('start').setCustomValidity('');
  sync()
 }
 function sync(id=''){
@@ -1100,14 +1205,12 @@ function sync(id=''){
  $('fee').textContent='$'+equip().toFixed(2)+' equipment';
  let total=0;for(let [c] of labor){const n=round(hours(c).reduce((a,b)=>a+b,0));$('sum'+c).textContent=n;total+=n}
  $('total').textContent=round(total)+' h';
- if(id==='dur')durationManual=!!val('dur');
- if(['start','end'].includes(id)&&!durationManual){let a=val('start'),b=val('end');$('dur').value=a&&b&&+b>+a&&+b<=24?+b-+a:''}
  if(['gps','origin','custom'].includes(id)){routeVersion++;$('minutes').value='';$('routeInfo').textContent=routeHint}
  $('bookmark').textContent=(val('sub')+' SCE Request Autofill').trim();
  if(id){$('fallback').hidden=true;$('fallback').value='';$('clipInfo').textContent='';$('wbsMsg').hidden=true}
 }
 document.querySelector('main').addEventListener('input',e=>{if(e.target.id)sync(e.target.id)});
-for(let k of ['start','end']){
+for(let k of ['start']){
  $(k).oninput=()=>{$(k).value=$(k).value.replace(/\D/g,'');$(k).setCustomValidity(+val(k)>24?'Choose 00 through 24.':'')};
  $(k).onblur=()=>{if(val(k))$(k).value=val(k).padStart(2,'0');$(k).reportValidity()}
 }
@@ -1135,10 +1238,10 @@ $('bookmark').onclick=e=>{e.preventDefault();message('Drag this link to the book
 function packet(){
  const date=val('date')?val('date').split('-').slice(1).join('/')+'/'+val('date').slice(0,4):'';
  const hour=k=>val(k)?val(k).padStart(2,'0'):'';
- return {type:'WCI-SCE-1',requester:val('reqName'),email:val('reqMail'),phone:val('phone'),carrier:val('carrier'),sub:val('sub'),date,start:hour('start'),end:hour('end'),hours:val('dur'),td:val('sap')?(/^td/i.test(val('sap'))?'Yes':'No'):'',sap:val('sap'),grounds:val('grounds'),emails:val('emails')}
+ return {type:'WCI-SCE-1',requester:val('reqName'),email:val('reqMail'),phone:val('phone'),carrier:val('carrier'),sub:val('sub'),date,date_start:date,start:hour('start'),minute_end:val('minuteEnd'),hours:val('dur'),td:val('sap')?(/^td/i.test(val('sap'))?'Yes':'No'):'',sap:val('sap'),grounds:val('grounds'),emails:val('emails')}
 }
 async function transfer(open){
- for(let k of ['start','end','dur','reqMail'])if(!$(k).reportValidity())return;
+ for(let k of ['date','start','dur','reqMail'])if(!$(k).reportValidity())return;
  const data=JSON.stringify(packet());$('fallback').hidden=true;
  const copy=navigator.clipboard?.writeText(data);
  if(open)window.open(checkerURL,'_blank','noopener');
@@ -1156,7 +1259,7 @@ addEventListener('scroll',activeNav,{passive:true});activeNav();
 
 const wbsName='Work Breakdown Structure -[name of sub].xlsx';
 function spreadsheetValues(){
- const data={'project name':val('project'),'name of sub':val('project'),sub_name:val('sub'),'WCI PM':val('pm'),SAP:val('sap'),GPS:val('gps'),POP:val('pop'),media:mediaText(),sampler:sampler(),PO:val('po'),lab:val('lab'),tat:val('tat'),'equip fee':equip(),origin:originValue(),requester:val('reqName'),sampler_email:val('samMail'),SCE_email:val('sce'),SCE_phone:val('scePhone'),req_email:val('reqMail'),req_phone:val('phone'),req_carrier:val('carrier'),date_start:packet().date,hour_start:packet().start,hour_end:packet().end,hour_dur:val('dur'),emails_add:val('emails'),asb:val('asb')==='Yes'?1:0,asb_contractor:val('asb')==='Yes'?val('contract'):'',grounds:val('grounds')==='Yes'?1:0,td_yn:/^TD/i.test(val('sap'))?1:0};
+ const data={'project name':val('project'),'name of sub':val('project'),sub_name:val('sub'),'WCI PM':val('pm'),SAP:val('sap'),GPS:val('gps'),POP:val('pop'),media:mediaText(),sampler:sampler(),PO:val('po'),lab:val('lab'),tat:val('tat'),'equip fee':equip(),origin:originValue(),requester:val('reqName'),sampler_email:val('samMail'),SCE_email:val('sce'),SCE_phone:val('scePhone'),req_email:val('reqMail'),req_phone:val('phone'),req_carrier:val('carrier'),date_start:packet().date,hour_start:packet().start,minute_end:packet().minute_end,hour_dur:val('dur'),emails_add:val('emails'),asb:val('asb')==='Yes'?1:0,asb_contractor:val('asb')==='Yes'?val('contract'):'',grounds:val('grounds')==='Yes'?1:0,td_yn:/^TD/i.test(val('sap'))?1:0};
  return Object.fromEntries(Object.entries(data).map(([k,v])=>[normalize(k),v]))
 }
 async function workbook(buf){
