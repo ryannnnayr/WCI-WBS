@@ -834,7 +834,7 @@ async function installChecker(){
  const clean=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),show=x=>x&&x.getClientRects().length&&!x.disabled&&!x.readOnly;
  const all=(q,s)=>[...q.querySelectorAll(s)].filter(show);
  const rules=[
- [/requestersfullname/,d.requester],[/requestersfullemail/,d.email],[/requesterscontact/,d.phone],[/substationname/,d.sub],[/describejobdescription/,'WCI Sampling'],[/^startdate|^enddate/,d.date],[/doesyoursuperiorworkorder/,d.td],[/^superiorworkorder/,d.sap],[/selectaction/,'Requesting Substation Electrician Checker'],[/^department/,'Contractor'],[/wirelesscarrier/,d.carrier],[/^starthour/,d.start],[/^endhour/,d.end],[/^startminutes/,'00'],[/^hoursperday/,d.hours],[/sceorganization/,'WCI-Environmental'],[/whoisperforming/,'Vendor/Contractor Personnel'],[/^additionalcomments|positionlinenameto/,'N/A'],[/equipmenttobeused/,'Hand Auger and Rotohammer','other'],[/^additionalemails/,d.emails,'other'],[/^additionalquestions/,d.grounds,'matrix']];
+ [/requestersfullname/,d.requester],[/requestersfullemail/,d.email],[/requesterscontact/,d.phone],[/substationname/,d.sub],[/describejobdescription/,'WCI Sampling'],[/^startdate|^enddate/,d.date],[/doesyoursuperiorworkorder/,d.td],[/^superiorworkorder/,d.sap],[/selectaction/,'Requesting Substation Electrician Checker'],[/^department/,'Contractor'],[/wirelesscarrier/,d.carrier],[/^starthour/,d.start],[/^endhour/,d.end],[/^startminutes/,'00'],[/^hoursperday/,d.hours],[/sceorganization/,'WCI-Environmental'],[/whoisperforming/,'Vendor/Contractor Personnel'],[/^additionalcomments|positionlinenameto/,'N/A'],[/equipmenttobeused/,'Hand Auger and Rotohammer','other'],[/^additionalemails/,d.emails,'other'],];
  const planned=new Set(),touched=new Set(),attempted=new WeakMap(),filled=new Set(),owner=new WeakMap();
  let acting=false;
  function pick(x){acting=true;try{x.click()}finally{acting=false}}
@@ -854,16 +854,137 @@ async function installChecker(){
  const selected=x=>x.checked||x.getAttribute('aria-checked')==='true';
  function option(x){return x.getAttribute('aria-label')||x.labels?.[0]?.textContent||x.closest('label')?.textContent||x.textContent||x.value}
  function match(v,w){return clean(v)===clean(w)||(/^\d+$/.test(v)&&/^\d+$/.test(w)&&+v===+w)}
+ const gridTried=new Set();
+ const visible=x=>!!x&&x.getClientRects().length>0&&!x.closest('[hidden],[aria-hidden=true]')&&getComputedStyle(x).visibility!=='hidden';
+ function questionGrid(){
+ const titles=document.querySelectorAll('[id^=QuestionId_],[data-automation-id=questionTitle],[role=heading],h2,h3,legend,caption,[aria-label^="Additional Questions" i]');
+ let seen=false;
+ for(let head of titles){
+ if(!visible(head))continue;
+ let title=(head.innerText||head.textContent||'').trim().replace(/^\s*\d+[.)]?\s*/,'');
+ if(!/^additional\s+questions\b/i.test(title)&&!/^additional\s+questions\b/i.test(head.getAttribute('aria-label')||''))continue;
+ seen=true;
+ const bound=head.closest('[data-automation-id=questionItem],fieldset');
+ for(let root=head;root&&root!==document.body&&root!==document.querySelector('main');root=root.parentElement){
+ if(root.matches('#question-list,[role=region],form')&&root!==bound)break;
+ if(root.querySelectorAll('[data-automation-id=questionItem]').length>1)break;
+ const selector='[role=radio],input[type=radio],[role=gridcell][aria-checked],[role=gridcell][aria-selected],button[aria-pressed]';
+ let nodes=[...root.querySelectorAll(selector)];
+ const buttons=[];
+ for(let el of nodes){
+ if(el.matches('[role=gridcell],button')&&el.querySelector('[role=radio],input[type=radio]'))continue;
+ const native=el.matches('input')?el:el.querySelector('input[type=radio]')||el.closest('label')?.querySelector('input[type=radio]');
+ const label=native?.labels?.[0]||el.closest('label');
+ const target=visible(el)?el:visible(label)?label:null;
+ if(!target||buttons.some(b=>(native&&b.native===native)||b.target.contains(target)||target.contains(b.target)))continue;
+ const votes=[];
+ for(const z of [el,native,label].filter(Boolean)){
+ const refs=(z.getAttribute('aria-labelledby')||'').split(' ').map(k=>document.getElementById(k)?.textContent);
+ for(let s of [z.getAttribute('aria-label'),z.getAttribute('title'),z.value,...refs,z.textContent]){
+ if(!s)continue;
+ let v=s.trim().match(/^(yes|no)\b|\b(yes|no)[.\s]*$/i);
+ if(v)votes.push((v[1]||v[2]).toLowerCase())
+ }
+ }
+ const state=()=>[native,el,label].some(z=>z&&(selected(z)||z.getAttribute('aria-selected')==='true'||z.getAttribute('aria-pressed')==='true'));
+ buttons.push({target,native,state,answer:votes[0],disabled:el.disabled||native?.disabled||el.closest('[aria-disabled=true]')})
+ }
+ if(buttons.length===4){
+ let groups=[];
+ for(let b of buttons){
+ const group=b.native?.name||b.target.closest('tr,[role=row],[role=radiogroup]');
+ if(!group)continue;
+ let entry=groups.find(g=>g.key===group);if(!entry){entry={key:group,cells:[]};groups.push(entry)}entry.cells.push(b)
+ }
+ let pairs=groups.length===2&&groups.every(g=>g.cells.length===2)?groups.map(g=>g.cells):[buttons.slice(0,2),buttons.slice(2)];
+ const headers=[...root.querySelectorAll('th,[role=columnheader],thead td')].filter(visible).map(x=>clean(x.textContent)).filter(x=>['yes','no'].includes(x));
+ for(let pair of pairs){
+ if(pair[0].answer&&pair[0].answer===pair[1].answer)return {seen};
+ if(pair[0].answer==='no'||pair[1].answer==='yes'||(!pair[0].answer&&!pair[1].answer&&headers[0]==='no'))pair.reverse()
+ }
+ return {seen,pairs}
+ }
+ if(root===bound)break
+ }
+ }
+ return {seen}
+ }
+ async function fillGrid(){
+ let grid=questionGrid();
+ if(!grid.seen)return '';
+ let desired=['yes',clean(d.grounds)];
+ if(!grid.pairs||!['yes','no'].includes(desired[1]))return 'Additional Questions: review manually';
+ for(let i=0;i<2&&!stopped;i++){
+ let pair=questionGrid().pairs?.[i];
+ if(!pair||pair.some(x=>x.state())||gridTried.has(i))continue;
+ let cell=pair[desired[i]==='yes'?0:1];
+ if(cell.disabled)continue;
+ gridTried.add(i);pick(cell.target);await wait()
+ }
+ let pairs=questionGrid().pairs;
+ return 'Additional Questions: '+desired.map((v,i)=>{
+ let pair=pairs?.[i],actual=pair?.[0].state()?'yes':pair?.[1].state()?'no':'';
+ return 'row '+(i+1)+' '+(actual===v?'✓ '+v:actual?'kept '+actual+' (review)':'enter '+v+' manually')
+ }).join(' · ')
+ }
+ const dropdownSelector='select,[role="combobox"],[aria-haspopup="listbox"],[aria-haspopup="true"],[data-automation-id="selectPanel"],[data-automation-id="dropdown" i],[role="button"][aria-expanded],button[aria-expanded]';
+ const dropdownOptions='[role=option],[role=menuitem],[data-automation-id=selectOption],[data-automation-id=dropdownOption i],[role=listbox] li';
+ const isField=x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';
+ const emptyChoice=s=>!s||/^(?:please\s+)?(?:select|choose|pick)(?:\s|$)|^[-–—.]+$/i.test(s.trim());
+ const displayValue=x=>String(x.tagName==='SELECT'?x.selectedOptions[0]?.text||'':x.querySelector('input')?.value||x.value||x.innerText||x.textContent||'').trim();
+ const triggerFor=q=>[...q.querySelectorAll(dropdownSelector)].find(isField)||[...q.querySelectorAll('button,[role=button]')].find(x=>x.type!=='submit'&&isField(x)&&emptyChoice(displayValue(x))&&displayValue(x));
+ const sameChoice=(a,v)=>{
+ const text=String(a||'').trim();
+ if(/^\d+$/.test(v))return /^\d{1,2}$/.test(text)&&Number(text)===Number(v);
+ return clean(text)===clean(v)
+ };
+ const dropdownTried=new Set();
+ async function selectAnswer(q,id,wanted){
+ if(!wanted||stopped||touched.has(id))return false;
+ const key=String(wanted),control=triggerFor(q);
+ if(!control)return false;
+ owner.set(control,id);
+ const valid=()=>!stopped&&!touched.has(id)&&q.isConnected;
+ const confirmed=()=>{let current=triggerFor(q);return !!current&&sameChoice(displayValue(current),key)};
+ if(confirmed())return true;
+ if(!emptyChoice(displayValue(control))||dropdownTried.has(id)||control.getAttribute('aria-expanded')==='true')return false;
+ if(control.tagName==='SELECT'){
+ if(control.multiple)return false;
+ const list=[...control.options].filter(x=>!x.disabled&&sameChoice(x.text,key));
+ if(list.length!==1)return false;
+ dropdownTried.add(id);
+ Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(control,list[0].value);
+ for(const t of ['input','change'])control.dispatchEvent(new Event(t,{bubbles:true}));
+ await wait();return valid()&&confirmed()
+ }
+ const options=()=>[...document.querySelectorAll(dropdownOptions)].filter(isField);
+ const existing=new Set(options());
+ const getOptions=()=>{
+ const targets=[control,...control.querySelectorAll('[aria-controls],[aria-owns]')].flatMap(x=>[x.getAttribute('aria-controls'),x.getAttribute('aria-owns')]).filter(Boolean).flatMap(s=>s.split(/\s+/)).map(k=>document.getElementById(k)).filter(Boolean);
+ const list=options().filter(o=>targets.length?targets.some(t=>t.contains(o)):q.contains(o)||!existing.has(o));
+ return list.filter(x=>!list.some(y=>x!==y&&y.contains(x)))
+ };
+ dropdownTried.add(id);
+ pick(control);
+ for(let i=0;i<40&&valid();i++){
+ await new Promise(r=>setTimeout(r,60));
+ if(!valid())return false;
+ if(confirmed())return true;
+ let items=getOptions(),matches=items.filter(o=>sameChoice(o.innerText||o.textContent||o.getAttribute('aria-label'),key));
+ if(matches.length>1)break;
+ if(matches.length===1){
+ if(items.some(o=>o.getAttribute('aria-selected')==='true'&&!emptyChoice(displayValue(o))&&o!==matches[0]))break;
+ const opt=matches[0];opt.scrollIntoView({block:'nearest'});pick(opt);
+ for(let j=0;j<6&&valid();j++){await wait();if(confirmed())return true}
+ break
+ }
+ }
+ if(valid()&&control.isConnected&&control.getAttribute('aria-expanded')==='true')pick(control);
+ return valid()&&confirmed()
+ }
  async function fill(q,v,mode,id){
  if(!v||stopped)return false;
  let choice=all(q,'[role=radio],input[type=radio],[role=checkbox],input[type=checkbox]').filter(x=>!x.closest('label')?.querySelector('[role=radio]')||x.matches('[role=radio]'));
- if(mode==='matrix'){
- const groups=all(q,'[role=radiogroup],tr,[role=row]').map(g=>all(g,'[role=radio],input[type=radio]')).filter(a=>a.length===2);
- const rows=groups.length===2?groups:choice.length===4?[choice.slice(0,2),choice.slice(2)]:[];
- if(rows.length!==2)return false;
- for(let i=0;i<2;i++){let row=rows[i],want=i?v:'Yes',x=row.find(z=>clean(option(z)).endsWith(clean(want)))||row[want==='Yes'?0:1];if(!row.some(selected)&&!attempted.has(x)){attempted.set(x,true);pick(x)}if(!selected(x))return false}
- return true
- }
  if(choice.length){
  const x=mode==='other'?choice[1]:choice.find(z=>match(option(z),v)||match(z.value||'',v));
  if(!x||choice.some(z=>selected(z)&&z!==x))return false;
@@ -900,8 +1021,17 @@ async function installChecker(){
  for(let h of headings){
  if(stopped)return;
  const heading=h.querySelector('[role=heading],h2,h3')||h;const label=(heading.innerText||heading.textContent).replace(/^\s*\d+\s*[.)]?\s*/,'').replace(/Required to answer|\*/gi,'').trim(),key=clean(label);
+ if(key.startsWith("additionalquestions"))continue;
  const q=h.closest('[data-automation-id="questionItem"]')||h.parentElement?.parentElement;
  if(!q||!key||q.querySelectorAll('[id^=QuestionId_]').length>1)continue;
+ const dropdown=/^(department|starthour|startminutes)/.test(key)&&(triggerFor(q)||!q.querySelector('input[type=radio],[role=radio]'));
+ if(dropdown){
+ const rule=rules.find(([r])=>r.test(key)),v=rule?.[1];
+ let ok=false;
+ try{ok=await selectAnswer(q,h.id,v)}catch{}
+ if(ok)done.push(label);else manual.push(label+(v?' (expected '+v+')':''));
+ continue
+ }
  const fields=all(q,'input,textarea,select,[role=radio],[role=combobox],[role=checkbox]');
  if(!fields.length)continue;
  const id=h.id,rule=rules.find(([r])=>r.test(key));
@@ -910,13 +1040,14 @@ async function installChecker(){
  if(!planned.has(id)&&!filled.has(id)&&fields.some(f=>selected(f)||f.matches('textarea,input:not([type=radio]):not([type=checkbox])')&&f.value)){touched.add(id);manual.push(label);continue}
  planned.add(id);try{if(await fill(q,rule[1],rule[2],id)){done.push(label);filled.add(id)}else manual.push(label)}catch{manual.push(label)}
  }
- const msg='SCE · '+(d.sub||'Request')+' — '+done.length+' filled: '+(done.join(', ')||'none')+'. Review or enter: '+(manual.join(', ')||'check all answers')+'.';
+ const result=await fillGrid();
+ const msg=(result?result+" • ":"")+'SCE · '+(d.sub||'Request')+' — '+done.length+' filled: '+(done.join(', ')||'none')+'. Review or enter: '+(manual.join(', ')||'check all answers')+'.';
  if(text.textContent!==msg)text.textContent=msg
  }finally{busy=false}
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>busy?schedule():run(),300)}
  const observer=new MutationObserver(ms=>{if(ms.some(m=>!panel.contains(m.target)))schedule()});
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-hidden']});
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-checked','aria-selected','aria-pressed']});
  stop.onclick=()=>{stopped=true;observer.disconnect();clearTimeout(timer);document.removeEventListener('input',edit,true);document.removeEventListener('change',edit,true);panel.remove()};
  run()
 }
