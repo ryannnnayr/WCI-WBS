@@ -1392,6 +1392,12 @@ function collectFile(type,name,blob,dir){
 }
 function collectionText(lines){
  const raw=lines.join('\n');
+ const pcb=raw.search(/\bPCB\s+Sample\s+Collection\b/i);
+ if(pcb>=0){
+ const section=raw.slice(0,pcb);
+ const start=/\bSAMPLE\s+COLLECTION\b\s*[:–—-]?\s*/i.exec(section);
+ return start?section.slice(start.index+start[0].length).trim():''
+ }
  const heading=/\bSAMPLE\s+COLLECTION\b\s*[:–—-]?\s*/i.exec(raw);
  if(!heading)return '';
  const rest=raw.slice(heading.index+heading[0].length);
