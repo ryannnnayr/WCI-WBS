@@ -771,7 +771,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <label>SAP / Work Order<input id="sap" placeholder="SAP number"></label>
 <label>GPS coordinates<input id="gps" placeholder="Latitude, longitude"></label>
 <div><label>Sampler<select id="sampler"><option value="">Select sampler</option><option>Owen Cheu</option><option>Alan Chui</option><option>Brittany Abujudeh</option><option>Portia Ibarra</option><option>Ryan Thompson</option><option>OTHER</option></select></label><input id="other" aria-label="Other sampler" placeholder="Enter sampler name" hidden></div>
-<label>Project No.<input id="po" value="S084.E000.0" placeholder="Terraphase project no."></label>
+<label>Project No.<input id="po" value="S084.E000." placeholder="Terraphase project no."></label>
 <label>Period of performance<input id="pop" placeholder="Date range or description"></label>
 <label>Substation name<input id="sub" placeholder="Name without Substation"></label>
 <label>Sampler email<input type="email" id="samMail"></label>
@@ -844,7 +844,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <div class="row spread wrap mt"><small>Green · project site &nbsp; / &nbsp; Red · hospital &nbsp; / &nbsp; Blue · driving route</small><div class="row wrap"><button id="jUpload">Use custom PNG</button><input id="jFile" hidden type="file" accept="image/png"></div></div>
 <div class="row spread wrap mt" id="jFoot"><small id="jOut" role="status">The Word document uses the project and requester details above.</small></div>
 </section>
-<div class="row spread bottom wrap"><button class="danger" id="dump"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg> Dump Information</button><div class="row wrap"><button class="wbsSave">Save WBS file</button><button class="previewBtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg> Preview COC</button><button class="save primary"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg> Save COC</button><button id="jPNG" disabled>Save map PNG</button><button class="primary" id="jSave">Create project JHA</button></div></div></main><dialog id="riskDialog" aria-labelledby="riskTitle">
+<div class="row spread bottom wrap"><button class="danger" id="dump"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg> Dump Information</button><div class="row wrap"><button class="wbsSave primary">Save WBS File</button><button class="previewBtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg> Preview COC</button><button class="save primary"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg> Save COC</button><button id="jPNG" disabled>Save map PNG</button><button class="primary" id="jSave">Create Project JHA</button></div></div></main><dialog id="riskDialog" aria-labelledby="riskTitle">
 <div class="row spread wrap"><h2 id="riskTitle">WCI risk analysis</h2><small id="riskTotal"></small></div>
 <div id="riskBody"></div><div class="row" style="justify-content:flex-end"><button id="riskCancel">Cancel</button><button class="primary" id="riskCommit">Save</button></div></dialog><script>/*!
 
@@ -1240,12 +1240,12 @@ function series(media,depth,num,tests){
  if(media==='Asphalt')return [sample(name,media,2,[17,20])];
  if(media==='Concrete')return [sample(name,media,1,[17])];
  if(depth==='grab')return [sample(name+'_grab')];
- const set=['0.5','2.0','3.5','5.0'].filter(d=>+d<=+depth).map(d=>sample(name+'-'+d,media,1,d==='3.5'?[]:[17]));
+ const set=['0.5','2.0','3.5','5.0'].filter(d=>+d<=+depth).map(d=>sample(name+'-'+d,media,1,(+d>2)?[]:[17]));
  if(+depth>=2)set.push(sample(name+'-COMP',media,1,tests));
  return set
 }
 function newSeries(){
- modal('Create new Sample Entry','<form id="entry"><label class="mt">'+(euro()?'Matrix':'Sample media')+'<select id="media"><option>Soil</option><option>Concrete</option><option>Asphalt</option></select></label><label id="depthRow" class="mt">What is the total depth of the soil sample?<select id="depth">'+['grab','0.5','2.0','3.5','5.0'].map(d=>'<option value="'+d+'">'+(d==='grab'?d:d+' ft')+'</option>').join('')+'</select></label><div id="composite" class="mt"><h3>Analysis needed for composite group</h3><div class="grid two mt">'+combos.map((k,i)=>'<label class="row"><input id="m'+k+'" type="checkbox" '+(i<4?'checked':'')+'>'+['Title 22 Metals','TPH','PCBs','VOCs','SVOCs','OCPs'][i]+'</label>').join('')+'</div></div><div id="sampleNames" class="mt"></div><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Save</button></div></form>');
+ modal('Create new Sample Entry','<form id="entry"><label class="mt">'+(euro()?'Matrix':'Sample media')+'<select id="media"><option>Soil</option><option>Concrete</option><option>Asphalt</option></select></label><label id="depthRow" class="mt">What is the total depth of the soil sample?<select id="depth">'+['grab','0.5','2.0','3.5','5.0'].map(d=>'<option value="'+d+'">'+(d==='grab'?d:d+' ft')+'</option>').join('')+'</select></label><div id="composite" class="mt"><h3>Analysis needed for composite group</h3><div class="grid two mt">'+combos.map((k,i)=>'<label class="row"><input id="m'+k+'" type="checkbox" '+([20,19,21].includes(k)?'checked':'')+'>'+['Title 22 Metals','TPH','PCBs','VOCs','SVOCs','OCPs'][i]+'</label>').join('')+'</div></div><div id="sampleNames" class="mt"></div><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Save</button></div></form>');
  dlg.classList.add('withScope');
  const layout=document.createElement('div'),note=document.createElement('aside');
  layout.className='entryLayout';note.className='collectionNote';note.innerHTML='<h3>Sample collection</h3><p></p>';
@@ -1954,7 +1954,7 @@ function requestDefaults(){
 const routeHint=$('routeInfo').textContent;
 let routeVersion=0;
 function resetIntake(){
- resetFolder();jha.reset();jha.resetRisk();$('erSearch').dispatchEvent(new Event('input'));$('browseER').open=false;lastPO='S084.E000.0';
+ resetFolder();jha.reset();jha.resetRisk();$('erSearch').dispatchEvent(new Event('input'));$('browseER').open=false;lastPO='S084.E000.';
  $('requester').value='Ryan Thompson';requestDefaults();routeVersion++;
  $('routeInfo').textContent=routeHint;$('wbsMsg').hidden=$('fallback').hidden=true;$('fallback').value=$('clipInfo').textContent='';
  $('sce').value=$('scePhone').value='';$('date').value='';$('start').setCustomValidity('');
@@ -2038,7 +2038,7 @@ function activeNav(){
 }
 addEventListener('scroll',activeNav,{passive:true});activeNav();
 
-const wbsName='Work Breakdown Structure -[name of sub].xlsx';
+const wbsName='Work Breakdown Structure - [name of sub].xlsx';
 function spreadsheetValues(){
  const data={proj_address:val('jAddr'),folder_e:val('folder_e'),folder_name:val('folder_name'),sample_narrative:val('narrative'),'project name':val('project'),'name of sub':val('project'),sub_name:val('sub'),'WCI PM':val('pm'),SAP:val('sap'),GPS:val('gps'),POP:val('pop'),media:mediaText(),sampler:sampler(),PO:val('po'),lab:val('lab'),tat:val('tat'),'equip fee':equip(),origin:originValue(),requester:val('reqName'),sampler_email:val('samMail'),SCE_email:val('sce'),SCE_phone:val('scePhone'),req_email:val('reqMail'),req_phone:val('phone'),req_carrier:val('carrier'),date_start:packet().date,hour_start:packet().start,minute_end:packet().minute_end,hour_dur:val('dur'),emails_add:val('emails'),asb:val('asb')==='Yes'?1:0,asb_contractor:val('asb')==='Yes'?val('contract'):'',grounds:val('grounds')==='Yes'?1:0,td_yn:/^TD/i.test(val('sap'))?1:0};
  return Object.fromEntries(Object.entries(data).map(([k,v])=>[normalize(k),v]))
@@ -2104,12 +2104,14 @@ async function wbsExport(){
  if(pending)return message('Finish the current file operation first.');
  if(!val('project')){$('project').focus();return message('Enter a project name first.')}
  for(let x of document.querySelectorAll('#hours input'))if(!x.reportValidity())return;
- let name='Work Breakdown Structure -'+val('project').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-')+'.xlsx',status=$('wbsMsg');
+ let name='Work Breakdown Structure - '+val('project').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-')+'.xlsx',status=$('wbsMsg');
  function info(s){status.hidden=false;status.textContent=s;message(s)}
  try{
  pending++;document.querySelectorAll('.wbsSave').forEach(b=>b.disabled=true);
  if(!/^https?:$/.test(location.protocol))throw Error('Open the hosted site for WBS export. Place '+wbsName+' beside index.html.');
- let res=await fetch(new URL(wbsName,location.href),{cache:'no-store',signal:AbortSignal.timeout(20000)});
+ const loadTemplate=name=>fetch(new URL(name,location.href),{cache:'no-store',signal:AbortSignal.timeout(20000)});
+ let res=await loadTemplate(wbsName);
+ if(res.status===404||res.headers.get('content-type')?.includes('text/html'))res=await loadTemplate(wbsName.replace(' - [',' -['));
  if(!res.ok||res.headers.get('content-type')?.includes('text/html'))throw Error('Template unavailable. Place '+wbsName+' beside index.html on the site.');
  let {blob,missing}=await workbook(await res.arrayBuffer());
  let handle;
@@ -2256,9 +2258,9 @@ async function createProject(reuse){
 }
 $('folderCreate').onclick=()=>createProject(false);
 $('folderSync').onclick=()=>createProject(true);
-let lastPO='S084.E000.0';
+let lastPO='S084.E000.';
 function autoPO(){
- const next='S084.E000.0'+val('folder_e');
+ const next='S084.E000.'+val('folder_e');
  if(!val('po')||val('po')===lastPO){$('po').value=next;updateHeads()}
  lastPO=next
 }
